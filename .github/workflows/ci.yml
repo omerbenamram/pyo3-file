@@ -1,37 +1,25 @@
 name: ci
 
+# Runs once for each pull request, when it leaves draft: a push to a draft starts nothing.
 on:
-  push:
-    branches:
-      - master
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths-ignore:
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".claude/**"
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  format:
-    name: format
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-
-      - name: Check the crate
-        run: cargo fmt -- --check
-
-      # The example is a package of its own.
-      - name: Check the example
-        run: cargo fmt --manifest-path examples/path_or_file_like/Cargo.toml -- --check
-
   test:
     name: test
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -44,6 +32,14 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      # The example is a package of its own.
+      - name: Check formatting
+        run: |
+          cargo fmt -- --check
+          cargo fmt --manifest-path examples/path_or_file_like/Cargo.toml -- --check
 
       - name: Run crate tests (includes skeptic README examples)
         run: cargo test
