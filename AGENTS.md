@@ -26,7 +26,7 @@ Two kinds of action wait for Omer. Nothing else in this repository needs his app
 Take every other step without asking. These are the common ones:
 
 - Create a branch, and push commits to a branch that you created.
-- Open a pull request, edit its description, and change its base branch.
+- Open a pull request, edit its description, change its base branch, and switch it between draft and ready for review.
 - Merge `master` into the branch of your pull request.
 - Retry a build, a test run, a download, a fetch or a push that failed, and re-run the failed jobs of a pull request's CI run.
 - Reply to a review comment on your own pull request and resolve its thread. This includes the comments of Cursor Bugbot.
@@ -38,19 +38,22 @@ Take every other step without asking. These are the common ones:
 Each fix or feature gets its own pull request, so that it can be reviewed, described and reverted alone. A change goes through these steps in order:
 
 1. **Reproduce.** For a bug, reproduce it on `master` first, and keep the reproduction as a test.
-2. **Build.** The `builder` subagent implements the change. It runs on Claude Opus. Make a change of a few lines yourself when you already know what it is. See "Subagents".
-3. **Review on Fable.** From the orchestrating session, run `/code-review` at medium effort or higher, then `/simplify`, and apply what they find. Both must run on Claude Fable: if the session is on another model, switch it to Fable first. Your own reading of the diff does not replace either review, and low effort is not enough for `/code-review`. Omer set both models, and the two reviews stand in for his own reading of the diff, so neither one is optional.
-4. **Bugbot.** If Cursor Bugbot commented on the pull request, fix every comment and resolve its thread. If Bugbot could not run, for example because of its usage limit, carry on: `/code-review` is the main review.
-5. **CI.** Every check is green. Fix the cause of a red check. Do not skip, disable or loosen a test to get there.
-6. **Merge.** Merge the pull request yourself. Do not wait for Omer. The exception is a `chore(release)` pull request, which merges only when he tells you to.
+2. **Build.** The `builder` subagent implements the change. It runs on Claude Opus. Make a change of a few lines yourself when you already know what it is. See "Subagents". Open the pull request as a draft.
+3. **Check locally.** Run every check in "This repository" that matches what you changed. CI repeats only the main ones.
+4. **Review on Fable.** From the orchestrating session, run `/code-review` at medium effort or higher, then `/simplify`, and apply what they find. Both must run on Claude Fable: if the session is on another model, switch it to Fable first. Your own reading of the diff does not replace either review, and low effort is not enough for `/code-review`. Omer set both models, and the two reviews stand in for his own reading of the diff, so neither one is optional.
+5. **CI.** Merge `master` into the branch, run the tests again if that brought in code, and push. Then mark the pull request ready for review, which starts its CI run. Every check of that run must be green. Fix the cause of a red one. Do not skip, disable or loosen a test to get there.
+6. **Bugbot.** If Cursor Bugbot commented on the pull request, fix every comment and resolve its thread. If Bugbot could not run, for example because of its usage limit, carry on: `/code-review` is the main review.
+7. **Merge.** Merge the pull request yourself. Do not wait for Omer. The exception is a `chore(release)` pull request, which merges only when he tells you to.
 
-Before you push, run the checks in "This repository" that match what you changed. A change to these instruction files alone needs none. Open the pull request as soon as the change is built, so that CI and Bugbot run while you review. If a review did not run, say so in the pull request and leave it open.
+CI runs when a pull request leaves draft, and again on each push while it is ready. A push to a draft runs nothing. Omer set this on 26 December 2026: he wants CI at the bare minimum, about one run for each pull request, and almost all tests run locally. So mark a pull request ready only when you expect no other change. If something must change after that, convert it to a draft, make and check every change, and mark it ready again. If only `master` moved, do not start a run for that: merge `master` into the branch in your checkout, run the tests there without pushing, and merge the pull request when they pass. A pull request that changes only these instruction files or `RELEASING.md` needs no check and starts no run.
 
-When a job of a pull request's CI run failed, or was cancelled because it never got a runner, find the cause first. If the change broke any job, fix that cause and push: a re-run takes every failed job of the run. If every cause is outside the change, such as a runner or a network fault, check whether `master` has moved since the run. If it has, merge it into the branch: that starts a new run on what will merge. If it has not, re-run its failed jobs when the run has finished, because GitHub refuses a re-run before that, and carry on with other work until then. A cloud session does this with the `rerun_failed_jobs` method of the GitHub tool `actions_run_trigger`, and a local session with `gh run rerun <run id> --failed`. Re-run a run once, and only the newest run of the branch, because a re-run of an older run tests an old commit and can cancel the newer run. If a job fails the same way after the re-run, say in the pull request which job it is, leave the pull request open, tell Omer, and carry on with other work. The exception is a job that "This repository" says does not block a merge. All of this is for the runs of a pull request, which cannot publish. Rule 1 covers a run that can.
+If a review did not run, say so in the pull request and leave it open. The pull request of another author gets the same short CI run, so run the other checks on it locally before you propose to merge it.
+
+When a job of a pull request's CI run failed, or was cancelled because it never got a runner, find the cause first. If the change broke any job, convert the pull request to a draft, fix the cause and mark it ready again: the new run covers every job, and a re-run would take the broken job with the others. If every cause is outside the change, such as a runner or a network fault, re-run its failed jobs when the run has finished, because GitHub refuses a re-run before that, and carry on with other work until then. The command is `gh api -X POST 'repos/{owner}/{repo}/actions/runs/<run id>/rerun-failed-jobs'`. Re-run a run once, and only the newest run of the branch, because a re-run of an older run tests an old commit and can cancel the newer run. If a job fails the same way after the re-run, say in the pull request which job it is, leave the pull request open, tell Omer, and carry on with other work. The exception is a job that "This repository" says does not block a merge. All of this is for the runs of a pull request, which cannot publish. Rule 1 covers a run that can.
 
 Do not force-push unless a person in the session asks you to. Cloud sessions refuse it in any case, even `--force-with-lease` on your own branch. Correct a pushed commit with a new commit, and bring a branch up to date by merging `master` into it.
 
-When one change depends on another, stack the pull requests (`gh stack` does this where `gh` is available). GitHub does not move a stacked pull request to `master` when the one under it merges, because merged branches are kept. So after each merge, change the base of every pull request that was stacked on it to `master`. Then check that the merged commits reached `master`: `git merge-base --is-ancestor <head> origin/master`. A pull request that merged into a branch whose own pull request had already merged is stranded. Merge that branch into the next open pull request of the stack, or open a new pull request for it.
+When one change depends on another, stack the pull requests (`gh stack` does this where `gh` is available). GitHub does not move a stacked pull request to `master` when the one under it merges, because merged branches are kept. So after each merge, change the base of every pull request that was stacked on it to `master`, and only then mark the next one ready, so that its CI run tests what will merge. Then check that the merged commits reached `master`: `git merge-base --is-ancestor <head> origin/master`. A pull request that merged into a branch whose own pull request had already merged is stranded. Merge that branch into the next open pull request of the stack, or open a new pull request for it.
 
 ## Subagents
 
@@ -78,7 +81,7 @@ Use plain words and full sentences: short ones, one idea each, in the active voi
 
 ### Checks
 
-`.github/workflows/ci.yml` runs these on every pull request and on `master`.
+`.github/workflows/ci.yml` runs these for a pull request, on Linux. No check runs on `master`.
 
 - `cargo test`. It also runs the first Rust example in `README.md` as a doc test. Nothing runs the other examples there.
 - `cargo test --features experimental-inspect`
